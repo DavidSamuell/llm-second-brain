@@ -20,7 +20,8 @@
 # never sourced): DATA_PATH, MCP_PORT, BIND_ADDR, ALERT_WEBHOOK. Optional: MAINTENANCE_MCP_URL
 # (default http://<BIND_ADDR or 127.0.0.1>:<MCP_PORT>/mcp), MAINTENANCE_MODEL,
 # MAINTENANCE_MAX_TURNS (300; 500 for --dream), MAINTENANCE_TIMEOUT, MAINTENANCE_FULL_EVERY_DAYS
-# (7), MAINTENANCE_AGENT_COMMAND
+# (7), MAINTENANCE_CODEX_FALLBACK_MODEL (rerun with Codex CLI on this model when Claude Code is
+# rejected by a usage or rate limit; empty = no fallback), MAINTENANCE_AGENT_COMMAND
 # (trusted operator or test command that replaces Claude Code; see docs/SETUP.md). Never run as
 # root.
 set -euo pipefail
@@ -556,6 +557,73 @@ printf '%s\n' "$prompt" > "$WORK/prompt.md"
 OUT=$PRIV/agent.out
 ERR=$PRIV/agent.err
 status=0
+DRY_RUN_DENIED=(write append replace_section insert_after move review_queue_add submit_source
+                claim_source complete_source release_source)
+
+run_claude() {
+  # --restricted: no command-running tools or WebFetch, file tools confined to the working folder,
+  # user/project/local settings ignored. --tools Read: the only built-in tool. MCP: only this
+  # run's vault server. dontAsk + --permission-prompts none: anything not pre-approved is denied.
+  local args=(-p "$prompt" --output-format json --no-session-persistence
+        --restricted --setting-sources "" --disable-slash-commands
+        --strict-mcp-config --mcp-config "$PRIV/mcp.json"
+        --tools Read --allowedTools "mcp__vault__*"
+        --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
+        --permission-mode dontAsk --permission-prompts none
+        --max-budget-usd "$BUDGET" --max-turns "${MAINTENANCE_MAX_TURNS:-$DEFAULT_TURNS}")
+  if [ "$MODE" = dry-run ]; then
+    args+=(--disallowedTools "$(printf 'mcp__vault__%s,' "${DRY_RUN_DENIED[@]}" | sed 's/,$//')")
+  fi
+  [ -z "${MAINTENANCE_MODEL:-}" ] || args+=(--model "$MAINTENANCE_MODEL")
+  (cd "$WORK" && env -u ALERT_WEBHOOK timeout -k 30 "$TIMEOUT" claude "${args[@]}") 9>&- > "$OUT" 2> "$ERR" || status=$?
+}
+
+run_codex() {  # run_codex MODEL: same prompt and vault access through Codex CLI's ChatGPT login
+  # User config (plugins, MCP servers, hooks) ignored; MCP: only this run's vault server, its
+  # tools pre-approved. No shell or exec tools, read-only sandbox, no web search. Codex calls MCP
+  # tools through code mode, so code_mode_host stays on. Codex reports no dollar cost, so the
+  # budget does not apply; the time limit does. Its JSONL events become a Claude-style result.
+  local args=(exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check
+        -m "$1" -s read-only -C "$WORK" -o "$PRIV/codex-last.md"
+        -c 'approval_policy="never"' -c 'web_search="disabled"'
+        -c "mcp_servers.vault.url=\"$MCP_URL\""
+        -c 'mcp_servers.vault.bearer_token_env_var="MAINTENANCE_VAULT_TOKEN"'
+        -c 'mcp_servers.vault.default_tools_approval_mode="approve"') feature
+  for feature in shell_tool unified_exec hooks plugins apps multi_agent view_image browser_use \
+                 computer_use tool_suggest skill_search memories goals image_generation sleep_tool; do
+    args+=(--disable "$feature")
+  done
+  if [ "$MODE" = dry-run ]; then
+    args+=(-c "mcp_servers.vault.disabled_tools=[$(printf '"%s",' "${DRY_RUN_DENIED[@]}" | sed 's/,$//')]")
+  fi
+  : > "$PRIV/codex-last.md"
+  # export is a builtin: the token never appears on a command line.
+  (cd "$WORK" && export MAINTENANCE_VAULT_TOKEN="$TOKEN" \
+    && env -u ALERT_WEBHOOK timeout -k 30 "$TIMEOUT" codex "${args[@]}" - < "$WORK/prompt.md") \
+    9>&- > "$PRIV/codex.jsonl" 2> "$ERR" || status=$?
+  # Success: a completed turn, no failed turn. Item-level "error" events are warnings.
+  jq -R 'fromjson? // empty' "$PRIV/codex.jsonl" | jq -cs --rawfile last "$PRIV/codex-last.md" '
+    (any(.[]; .type == "turn.completed") and all(.[]; .type != "turn.failed")) as $ok
+    | ([.[] | select(.type == "turn.failed" or .type == "error") | (.error.message? // .message?)
+        | strings] | last) as $why
+    | {type: "result", subtype: (if $ok then "success" else "error_during_execution" end),
+       is_error: ($ok | not), result: (if $ok then $last else ($why // $last) end)}' > "$OUT" \
+    || echo '{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "unreadable Codex output"}' > "$OUT"
+}
+
+# A usage or rate-limit rejection: Claude Code prints it as the result text (or on stderr).
+# Not a timeout, budget or turn limit: those runs did work and would only fail again.
+claude_limited() {
+  local last
+  last=$(grep -E '^[[:space:]]*\{' "$OUT" | tail -n1) || last=
+  case "$status" in 124|137) return 1 ;; esac
+  jq -e '.subtype == "error_max_budget_usd" or .subtype == "error_max_turns"' >/dev/null 2>&1 <<<"$last" \
+    && return 1
+  [ "$status" != 0 ] || jq -e '.is_error == true' >/dev/null 2>&1 <<<"$last" || return 1
+  grep -qiE "hit your [a-z0-9 -]*limit|usage limit|rate[ _-]?limit|limit reached|quota|credit balance|overloaded" \
+    "$OUT" "$ERR"
+}
+
 if [ -n "${MAINTENANCE_AGENT_COMMAND:-}" ]; then
   (cd "$WORK" && env -u ALERT_WEBHOOK \
     MAINTENANCE_MCP_CONFIG="$PRIV/mcp.json" MAINTENANCE_PROMPT_FILE="$WORK/prompt.md" \
@@ -566,21 +634,15 @@ if [ -n "${MAINTENANCE_AGENT_COMMAND:-}" ]; then
     timeout -k 30 "$TIMEOUT" bash -c "$MAINTENANCE_AGENT_COMMAND") 9>&- > "$OUT" 2> "$ERR" || status=$?
 else
   command -v claude >/dev/null || fail "Claude Code (claude) is not installed for this user"
-  # --restricted: no command-running tools or WebFetch, file tools confined to the working folder,
-  # user/project/local settings ignored. --tools Read: the only built-in tool. MCP: only this
-  # run's vault server. dontAsk + --permission-prompts none: anything not pre-approved is denied.
-  args=(-p "$prompt" --output-format json --no-session-persistence
-        --restricted --setting-sources "" --disable-slash-commands
-        --strict-mcp-config --mcp-config "$PRIV/mcp.json"
-        --tools Read --allowedTools "mcp__vault__*"
-        --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
-        --permission-mode dontAsk --permission-prompts none
-        --max-budget-usd "$BUDGET" --max-turns "${MAINTENANCE_MAX_TURNS:-$DEFAULT_TURNS}")
-  if [ "$MODE" = dry-run ]; then
-    args+=(--disallowedTools "mcp__vault__write,mcp__vault__append,mcp__vault__replace_section,mcp__vault__insert_after,mcp__vault__move,mcp__vault__review_queue_add,mcp__vault__submit_source,mcp__vault__claim_source,mcp__vault__complete_source,mcp__vault__release_source")
+  run_claude
+  FALLBACK=${MAINTENANCE_CODEX_FALLBACK_MODEL:-}
+  if [ -n "$FALLBACK" ] && claude_limited; then
+    why=$(grep -E '^[[:space:]]*\{' "$OUT" | tail -n1 | jq -r '.result // empty | strings | split("\n")[0]' 2>/dev/null | redact) || why=
+    log "Claude Code was rejected by a usage limit (${why:-exit $status}); rerunning with Codex ($FALLBACK)"
+    command -v codex >/dev/null || fail "Claude Code hit a usage limit and Codex CLI (codex) is not installed for the fallback"
+    status=0
+    run_codex "$FALLBACK"
   fi
-  [ -z "${MAINTENANCE_MODEL:-}" ] || args+=(--model "$MAINTENANCE_MODEL")
-  (cd "$WORK" && env -u ALERT_WEBHOOK timeout -k 30 "$TIMEOUT" claude "${args[@]}") 9>&- > "$OUT" 2> "$ERR" || status=$?
 fi
 
 # The result: the last JSON object with "type": "result" (what claude -p --output-format json prints).

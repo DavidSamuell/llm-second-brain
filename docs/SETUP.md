@@ -522,6 +522,7 @@ timezone; report dates and log filenames use UTC.
 | `--max-pages N` | Most changed pages the semantic checks cover in one night (default `80`; `40` for `--dream`). The oldest changes go first; the rest wait for the next night. |
 | `--full` / `MAINTENANCE_FULL_EVERY_DAYS` | Force a full semantic sweep tonight / days between automatic full sweeps (default `7`). State: `DATA_PATH/maintenance/lint-since` and `lint-last-full`. |
 | `MAINTENANCE_MODEL` | Model passed to Claude Code; empty = its default. |
+| `MAINTENANCE_CODEX_FALLBACK_MODEL` | Codex model for the fallback (for example `gpt-6.2-sol`); empty = no fallback. When Claude Code is rejected by a usage or rate limit (not a timeout, budget or turn limit), the same run is retried once with `codex exec` under the host user's Codex login (`codex login`, ChatGPT or API key). Codex gets only this run's vault server, no shell, a read-only sandbox and no web search; it reports no dollar cost, so the log says "cost unavailable" and only the timeout bounds it. The log line names the Claude rejection. |
 | `MAINTENANCE_MAX_TURNS` | Claude Code's `--max-turns` (default `300`). |
 | `MAINTENANCE_MCP_URL` | vault-mcp endpoint (default `http://<BIND_ADDR>:<MCP_PORT>/mcp`, with `127.0.0.1` for `0.0.0.0`). |
 | `DATA_PATH`, `MCP_PORT`, `BIND_ADDR`, `ALERT_WEBHOOK`, `DOMAIN` | Taken from the environment, else read as plain `KEY=value` lines from `.env` (or `ENV_FILE`). `.env` is never executed. |
