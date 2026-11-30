@@ -122,6 +122,18 @@ Notes:
   `codex plugin marketplace upgrade docs-vault` or
   `omp plugin marketplace update docs-vault && omp plugin upgrade docs-vault@docs-vault`, then
   start a new session. Refreshing the marketplace alone leaves the installed copy unchanged.
+- Automatic updates, once per machine:
+  - **Claude Code:** in a session, `/plugin` → **Marketplaces** → `docs-vault` → turn on
+    auto-update, or set `"autoUpdate": true` on the `docs-vault` entry under
+    `extraKnownMarketplaces` in `~/.claude/settings.json`. In interactive sessions Claude Code then
+    refreshes the marketplace within about ten minutes of your first message and installs any new
+    build; it applies at the next launch or `/reload-plugins`. Third-party marketplaces are off by
+    default.
+  - **omp:** `omp config set marketplace.autoUpdate auto`. At startup omp refreshes catalogs older
+    than 24 hours and upgrades plugins whose catalog version changed. This setting covers every
+    omp marketplace. `scripts/agent-plugin` writes `.omp-plugin/marketplace.json` with a version
+    derived from the plugin's files, so each rebuild that changes the plugin counts as new.
+  - **Codex:** no automatic update; use the command above.
 
 ### Automatic capture in project repos
 

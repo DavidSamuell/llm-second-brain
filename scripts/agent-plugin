@@ -67,8 +67,8 @@ done
   || die "$out exists and is not an agent-plugin output; choose another --out"
 
 plugin="$out/$name"
-rm -rf "$plugin" "$out/.claude-plugin" "$out/.agents"
-mkdir -p "$plugin/.claude-plugin" "$out/.claude-plugin" "$out/.agents/plugins"
+rm -rf "$plugin" "$out/.claude-plugin" "$out/.agents" "$out/.omp-plugin"
+mkdir -p "$plugin/.claude-plugin" "$out/.claude-plugin" "$out/.agents/plugins" "$out/.omp-plugin"
 cp -R vault-template/skills "$plugin/skills"
 cp -R agent-plugin/commands "$plugin/commands"
 cp -R agent-plugin/hooks "$plugin/hooks"
@@ -176,7 +176,23 @@ cat > "$plugin/.mcp.json" <<EOF
 }
 EOF
 
-# Marketplace catalogs: Claude Code and omp read .claude-plugin/, Codex reads .agents/plugins/.
+# Marketplace catalogs: Claude Code reads .claude-plugin/, omp prefers .omp-plugin/, Codex reads
+# .agents/plugins/. omp's update check compares only catalog versions, so its catalog carries a
+# hash of the plugin's files: every rebuild that changes the plugin changes the version, and
+# marketplace.autoUpdate=auto picks it up. (A non-semver string counts as changed when unequal.)
+# Claude Code gets no version, so it versions the plugin by the marketplace commit instead.
+content_version=$(cd "$plugin" && find . -type f -print0 | LC_ALL=C sort -z \
+  | xargs -0 sha256sum | sha256sum | cut -c1-12)
+cat > "$out/.omp-plugin/marketplace.json" <<EOF
+{
+  "name": "$name",
+  "owner": { "name": "Docs Vault Kit" },
+  "metadata": { "description": "The team docs vault plugin for this deployment." },
+  "plugins": [
+    { "name": "$name", "source": "./$name", "version": "$content_version", "description": "$description" }
+  ]
+}
+EOF
 cat > "$out/.claude-plugin/marketplace.json" <<EOF
 {
   "name": "$name",

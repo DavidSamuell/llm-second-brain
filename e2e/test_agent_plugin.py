@@ -48,6 +48,7 @@ def test_every_harness_gets_the_address_and_the_skills(tmp_path: Path) -> None:
 
     for catalog in (
         out / ".claude-plugin" / "marketplace.json",
+        out / ".omp-plugin" / "marketplace.json",
         out / ".agents" / "plugins" / "marketplace.json",
     ):
         entry = json.loads(catalog.read_text())["plugins"][0]
@@ -61,6 +62,34 @@ def test_every_harness_gets_the_address_and_the_skills(tmp_path: Path) -> None:
     other = "https://vault.example.test/mcp"
     assert build("--url", other, "--out", str(out)).returncode == 0
     assert URL not in "".join(p.read_text() for p in out.rglob("*.json"))
+
+
+def test_omp_catalog_version_changes_only_with_the_plugin(tmp_path: Path) -> None:
+    """omp's auto-update compares catalog versions: a rebuild must change it exactly when the
+    plugin's files change. Claude Code's catalog and manifest carry none (commit versioning)."""
+    out = tmp_path / "market"
+
+    def version() -> str:
+        entry = json.loads((out / ".omp-plugin" / "marketplace.json").read_text())["plugins"][0]
+        assert entry["source"] == "./docs-vault"
+        return str(entry["version"])
+
+    assert build("--url", URL, "--out", str(out)).returncode == 0
+    first = version()
+    assert len(first) == 12 and all(c in "0123456789abcdef" for c in first)
+    assert build("--url", URL, "--out", str(out)).returncode == 0
+    assert version() == first
+    capture = build("--url", URL, "--out", str(out), "--capture-repos", "github.com/acme/*")
+    assert capture.returncode == 0, capture.stderr
+    assert version() != first
+
+    assert (
+        "version"
+        not in json.loads((out / ".claude-plugin" / "marketplace.json").read_text())["plugins"][0]
+    )
+    assert "version" not in json.loads(
+        (out / "docs-vault" / ".claude-plugin" / "plugin.json").read_text()
+    )
 
 
 def test_plugin_ships_the_authoring_commands_and_capture_skill(tmp_path: Path) -> None:
