@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1134 640" width="1134" height="640" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Docs vault second brain pipeline</title>
+<desc id="desc">Agent sessions look up the project and capture durable findings; each finding becomes a source summary, human docs and linked wiki pages in the vault; every night the vault is snapshotted, backed up, linted and dreamed over.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#94a3b8"/></marker></defs>
+<rect width="1134" height="640" fill="#ffffff"/>
+<text x="40" y="44" font-size="18" font-weight="650" fill="#0f172a" text-anchor="start">Docs vault: second brain pipeline</text>
+<text x="1094" y="44" font-size="11.5" font-weight="400" fill="#64748b" text-anchor="end">Agents use vault-mcp with your sign-in · people edit in the browser</text>
+<line x1="40" y1="66" x2="1094" y2="66" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="50" cy="104" r="3.5" fill="#2563eb"/>
+<text x="62" y="108" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start" letter-spacing="0.8">01  SESSION</text>
+<text x="62" y="125" font-size="11" font-weight="400" fill="#64748b" text-anchor="start">Claude Code · omp</text>
+<rect x="170" y="88" width="164" height="64" rx="32.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="252" y="116.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Session starts</text>
+<text x="252" y="131.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">in an allowlisted repo</text>
+<rect x="360" y="88" width="164" height="64" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="442" y="109" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Startup hook</text>
+<text x="442" y="124" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">project_context for</text>
+<text x="442" y="139" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">the repo&#x27;s remote</text>
+<path d="M632.0 90.0 L696.0 120.0 L632.0 150.0 L568.0 120.0 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="632" y="124" font-size="12" font-weight="600" fill="#0f172a" text-anchor="middle">In the vault?</text>
+<rect x="740" y="88" width="164" height="64" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="822" y="116.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Works with context</text>
+<text x="822" y="131.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">summary · status · docs</text>
+<rect x="930" y="88" width="164" height="64" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="1012" y="109" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Durable finding</text>
+<text x="1012" y="124" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">decision · step · incident</text>
+<text x="1012" y="139" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">nudged every 10th prompt</text>
+<rect x="550" y="184" width="164" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="632" y="210.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Offers to create it</text>
+<text x="632" y="225.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">once; no means carry on</text>
+<rect x="740" y="184" width="164" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="822" y="203" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Reads the repo</text>
+<text x="822" y="218" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">README + code</text>
+<text x="822" y="233" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">you pick the domain</text>
+<path d="M334 120.0 H358" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M524 120.0 H566.0" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M696.0 120.0 H738" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="705.6" y="104" width="24.8" height="14" fill="#ffffff"/>
+<text x="718" y="114" font-size="10.5" font-weight="500" fill="#64748b" text-anchor="middle">yes</text>
+<path d="M632.0 150.0 V182" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="636.0" y="156" width="19.2" height="14" fill="#ffffff"/>
+<text x="640" y="166" font-size="10.5" font-weight="500" fill="#64748b" text-anchor="start">no</text>
+<path d="M714 214.0 H738" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M904 120.0 H928" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<line x1="40" y1="264" x2="1094" y2="264" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="50" cy="304" r="3.5" fill="#059669"/>
+<text x="62" y="308" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start" letter-spacing="0.8">02  CAPTURE</text>
+<text x="62" y="325" font-size="11" font-weight="400" fill="#64748b" text-anchor="start">in the session</text>
+<rect x="930" y="288" width="164" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="1012" y="315" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Source</text>
+<text x="1012" y="330" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">submitted and claimed</text>
+<text x="1012" y="345" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">cites repo@commit</text>
+<rect x="740" y="288" width="164" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="822" y="322.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Source summary</text>
+<text x="822" y="337.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">wiki/sources/</text>
+<rect x="550" y="288" width="164" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="632" y="315" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Human docs</text>
+<text x="632" y="330" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">domains/‹d›/‹project›/</text>
+<text x="632" y="345" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">specs · ADRs · runbooks</text>
+<rect x="360" y="288" width="164" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="442" y="315" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Wiki pages</text>
+<text x="442" y="330" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">components · concepts</text>
+<text x="442" y="345" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">typed links to the docs</text>
+<rect x="170" y="288" width="164" height="76" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="252" y="315" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Index and log</text>
+<text x="252" y="330" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">change-log line</text>
+<text x="252" y="345" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">source completed</text>
+<path d="M1012.0 152 V286" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M904 214.0 H1004.0 Q1012.0 214.0 1012.0 222.0" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M930 326.0 H906" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M740 326.0 H716" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M550 326.0 H526" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M360 326.0 H336" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<line x1="40" y1="388" x2="1094" y2="388" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="50" cy="428" r="3.5" fill="#7c3aed"/>
+<text x="62" y="432" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start" letter-spacing="0.8">03  VAULT</text>
+<text x="62" y="449" font-size="11" font-weight="400" fill="#64748b" text-anchor="start">your server</text>
+<rect x="170" y="412" width="164" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="252" y="448.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">vault-mcp</text>
+<text x="252" y="463.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">permissions · audit log</text>
+<rect x="360" y="412" width="544" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="632" y="441" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Docs vault</text>
+<text x="632" y="456" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">Markdown pages in domains/ · shared/ · wiki/</text>
+<text x="632" y="471" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">version history, search and knowledge graph · review queue</text>
+<rect x="930" y="412" width="164" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="1012" y="441" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">People edit</text>
+<text x="1012" y="456" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">in the browser (Ignis)</text>
+<text x="1012" y="471" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">their saves win</text>
+<path d="M252.0 364 V410" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M334 452.0 H358" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M930 452.0 H906" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<line x1="40" y1="512" x2="1094" y2="512" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="50" cy="556" r="3.5" fill="#d97706"/>
+<text x="62" y="560" font-size="11" font-weight="700" fill="#0f172a" text-anchor="start" letter-spacing="0.8">04  NIGHTLY</text>
+<text x="62" y="577" font-size="11" font-weight="400" fill="#64748b" text-anchor="start">00:00 cron</text>
+<rect x="170" y="540" width="164" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="252" y="572.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">GitHub snapshot</text>
+<text x="252" y="587.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">optional, private repo</text>
+<rect x="360" y="540" width="164" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="442" y="572.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Backup</text>
+<text x="442" y="587.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">scripts/backup archive</text>
+<rect x="550" y="540" width="164" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="632" y="565" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Lint</text>
+<text x="632" y="580" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">structure: whole vault</text>
+<text x="632" y="595" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">meaning: changed pages</text>
+<rect x="740" y="540" width="164" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="822" y="565" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Dream</text>
+<text x="822" y="580" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">re-check against sources</text>
+<text x="822" y="595" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">merge · trim summaries</text>
+<rect x="930" y="540" width="164" height="72" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1012" y="572.5" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Webhook alert</text>
+<text x="1012" y="587.5" font-size="11" font-weight="400" fill="#64748b" text-anchor="middle">on any failure</text>
+<path d="M396 492 V526 H260.0 Q252.0 526 252.0 534" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M334 576.0 H358" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M524 576.0 H548" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M714 576.0 H738" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M904 576.0 H928" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M632.0 540 V494" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="636.0" y="512" width="36.0" height="14" fill="#ffffff"/>
+<text x="640" y="522" font-size="10.5" font-weight="500" fill="#64748b" text-anchor="start">fixes</text>
+<path d="M822.0 540 V494" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="826.0" y="512" width="120.0" height="14" fill="#ffffff"/>
+<text x="830" y="522" font-size="10.5" font-weight="500" fill="#64748b" text-anchor="start">fixes · review items</text>
+</svg>
