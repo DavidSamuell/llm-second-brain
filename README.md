@@ -10,6 +10,12 @@ The kit contains no documentation content, only what is needed to deploy, secure
 
 > **Status:** v0.2.0. Everything in [`SPEC.md`](SPEC.md), including the v0.2 second-brain modules (§18), is built and tested. The `cloudflare` profile, Google sign-in, the agent plugin with session hooks (Claude Code and omp; Codex without automatic capture) and nightly maintenance are verified on a live deployment. The `caddy` profile is built and config-validated but not yet deployed on a public host; remaining manual checks are under Deferred in [`tasks/todo.md`](tasks/todo.md). The build plan is in [`tasks/plan.md`](tasks/plan.md).
 
+## How the second brain works
+
+![Docs vault second brain pipeline: agent sessions look up the project and capture durable findings; each finding becomes a source summary, human docs and linked wiki pages in the vault; every night the vault is snapshotted, backed up, linted and dreamed over.](docs/assets/second-brain-pipeline.svg)
+
+Details: [session hooks](SPEC-session-hooks.md), [doc authoring](SPEC-doc-authoring.md), [nightly maintenance](SPEC-scheduled-maintenance.md) and [dreaming](SPEC-dreaming.md).
+
 ## Quick start
 
 ```bash
