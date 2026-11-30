@@ -17,7 +17,7 @@ pytestmark = pytest.mark.profile_local
 
 URL = "https://docs-mcp.example.test/mcp"
 ALLOW = "GitHub.com/Bookbot-Hive/*,git.example/Group/*,git.example:2222/Team/app"
-NUDGE_EVERY = 10
+NUDGE_EVERY = 5
 
 
 def build(out: Path, *args: str) -> Path:
@@ -189,15 +189,15 @@ def test_compaction_and_clear_reinject_with_a_capture_reminder(
         assert repo_data(again) == repo_data(first)
 
 
-def test_nudge_every_tenth_prompt_per_session(
+def test_nudge_every_fifth_prompt_per_session(
     hooks: Path, env: dict[str, str], tmp_path: Path
 ) -> None:
     root = repo(tmp_path, "git@github.com:bookbot-hive/app.git")
-    a = [prompt(hooks, root, env, session="session-a") for _ in range(25)]
-    b = [prompt(hooks, root, env, session="session-b") for _ in range(10)]
+    a = [prompt(hooks, root, env, session="session-a") for _ in range(12)]
+    b = [prompt(hooks, root, env, session="session-b") for _ in range(5)]
 
-    assert [i + 1 for i, text in enumerate(a) if text] == [10, 20]
-    assert [i + 1 for i, text in enumerate(b) if text] == [10]
+    assert [i + 1 for i, text in enumerate(a) if text] == [5, 10]
+    assert [i + 1 for i, text in enumerate(b) if text] == [5]
 
 
 def test_opt_outs_stop_nudges_mid_session(hooks: Path, env: dict[str, str], tmp_path: Path) -> None:
@@ -205,8 +205,8 @@ def test_opt_outs_stop_nudges_mid_session(hooks: Path, env: dict[str, str], tmp_
     for _ in range(NUDGE_EVERY - 1):
         assert prompt(hooks, root, env) is None
     off = {**env, "DOCS_VAULT_CAPTURE": "off"}
-    assert prompt(hooks, root, off) is None  # would have been the 10th; not counted
-    assert prompt(hooks, root, env) is not None  # the 10th counted prompt
+    assert prompt(hooks, root, off) is None  # would have been the 5th; not counted
+    assert prompt(hooks, root, env) is not None  # the 5th counted prompt
 
     for _ in range(NUDGE_EVERY - 1):
         assert prompt(hooks, root, env) is None
@@ -434,7 +434,9 @@ def test_omp_module_injects_once_reinjects_after_compaction_and_nudges(
     assert out[3] is not None  # after compaction
     assert repo_data(out[3]) == repo_data(out[1])
     assert out[3] != out[1]
-    assert out[4:10] == [None] * 6
+    assert out[4] is None
+    assert out[5] is not None and "docs-capture" in out[5]  # prompt 5
+    assert out[6:10] == [None] * 4
     nudge = out[10]  # prompt 10
     assert nudge is not None
     assert "docs-capture" in nudge

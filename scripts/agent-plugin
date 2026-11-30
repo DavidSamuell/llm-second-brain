@@ -108,7 +108,7 @@ In such a repo:
   1,500 characters) with the repo id and branch, asking the agent to call the vault's
   \`project_context\` tool and to follow the \`docs-capture\` skill: durable findings are ingested
   into the vault as they are settled.
-- Every 10th prompt adds a one-line reminder to capture anything durable so far.
+- Every 5th prompt adds a one-line reminder to capture anything durable so far.
 
 The hooks are small bash scripts (\`hooks/session-start.sh\`, \`hooks/prompt-nudge.sh\`). They read
 the repo's git top-level, \`origin\` and branch, make no network or model calls, and never hold or

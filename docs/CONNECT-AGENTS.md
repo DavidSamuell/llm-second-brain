@@ -134,7 +134,7 @@ the repos the admin listed with `--capture-repos`:
   interface, a pipeline or runbook step, an incident root cause) is ingested into the vault as soon
   as it is settled, under your own sign-in. If the vault has no project for the repo, the agent
   offers once to create one.
-- Every 10th prompt adds a one-line reminder to capture anything durable so far. Nothing is
+- Every 5th prompt adds a one-line reminder to capture anything durable so far. Nothing is
   blocked and nothing runs after the session closes; the nightly maintenance run picks up anything
   left unfinished.
 

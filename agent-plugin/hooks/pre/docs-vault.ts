@@ -2,7 +2,7 @@
 // extension factories; it ignores the Claude Code `hooks/hooks.json`, so nothing runs twice.
 //
 // On `before_agent_start` (every prompt) it runs the plugin's own shell scripts, the same ones
-// Claude Code runs: `prompt-nudge.sh` on every prompt (opt-outs, allowlist, a reminder every 10th
+// Claude Code runs: `prompt-nudge.sh` on every prompt (opt-outs, allowlist, a reminder every 5th
 // prompt) and `session-start.sh` until its context block has been injected in this session, and
 // again after `session_clear` or `session_compact`. Scripts get JSON on stdin, fixed argv and a
 // minimal environment; they read no credentials and print nothing when capture is off.

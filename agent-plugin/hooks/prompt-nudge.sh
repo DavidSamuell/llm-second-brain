@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prompt hook (SPEC-session-hooks): Claude Code UserPromptSubmit, and omp through
 # hooks/pre/docs-vault.ts. Reads the harness's JSON on stdin ({session_id, cwd}). Checks the
-# allowlist and both opt-outs on every prompt, counts prompts per session, and on every 10th adds
+# allowlist and both opt-outs on every prompt, counts prompts per session, and on every 5th adds
 # a one-line reminder to capture durable findings. Never blocks a prompt. No network, credentials
 # or model calls; prints nothing and exits 0 when capture is off or anything fails.
 set -euo pipefail
@@ -14,7 +14,7 @@ hooks=${BASH_SOURCE[0]%/*}
 # shellcheck source=agent-plugin/hooks/lib.sh
 . "$hooks/lib.sh"
 
-every=10
+every=5
 
 dv_capture_on || exit 0
 [ -s "$hooks/capture-repos" ] || exit 0
