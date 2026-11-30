@@ -130,9 +130,9 @@ Notes:
     build; it applies at the next launch or `/reload-plugins`. Third-party marketplaces are off by
     default.
   - **omp:** `omp config set marketplace.autoUpdate auto`. At startup omp refreshes catalogs older
-    than 24 hours and upgrades plugins whose catalog version is newer. This setting covers every
-    omp marketplace. `scripts/agent-plugin` writes `.omp-plugin/marketplace.json` with a version
-    of the form `<major.minor>.<UTC build time>+<hash of the plugin's files>`: it stays the same
+    than 24 hours and upgrades plugins whose version is newer. This setting covers every
+    omp marketplace. `scripts/agent-plugin` sets the plugin's `plugin.json` version (which omp
+    reads) to `<major.minor>.<UTC build time>+<hash of the plugin's files>`: it stays the same
     when a rebuild changes nothing and grows when the plugin changes.
   - **Codex:** no automatic update; use the command above.
 

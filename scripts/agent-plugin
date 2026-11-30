@@ -67,11 +67,11 @@ done
   || die "$out exists and is not an agent-plugin output; choose another --out"
 
 plugin="$out/$name"
-plugin_version=0.2.0
-omp_catalog="$out/.omp-plugin/marketplace.json"
-previous_omp_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$omp_catalog" 2>/dev/null | head -n1) || true
+release=0.2
+# The previous build's portable version, read before the old output is replaced (see below).
+previous_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$plugin/plugin.json" 2>/dev/null | head -n1) || true
 rm -rf "$plugin" "$out/.claude-plugin" "$out/.agents" "$out/.omp-plugin"
-mkdir -p "$plugin/.claude-plugin" "$out/.claude-plugin" "$out/.agents/plugins" "$out/.omp-plugin"
+mkdir -p "$plugin/.claude-plugin" "$out/.claude-plugin" "$out/.agents/plugins"
 cp -R vault-template/skills "$plugin/skills"
 cp -R agent-plugin/commands "$plugin/commands"
 cp -R agent-plugin/hooks "$plugin/hooks"
@@ -136,17 +136,6 @@ EOF
 
 description="Connects your agent to the team docs vault at $url (browser sign-in) and adds the docs-ingest, docs-query, docs-lint and docs-capture skills and the document, ingest, ask and lint commands."
 
-# Portable Agent Plugins package (Codex, omp). No `extensions` block on the server: omp rejects
-# unknown fields there, and Codex finds the OAuth endpoints through the server's metadata.
-cat > "$plugin/plugin.json" <<EOF
-{
-  "\$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "$name",
-  "version": "$plugin_version",
-  "description": "$description",
-  "license": "MIT"
-}
-EOF
 cat > "$plugin/mcp.json" <<EOF
 {
   "\$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
@@ -179,35 +168,35 @@ cat > "$plugin/.mcp.json" <<EOF
 }
 EOF
 
-# Marketplace catalogs: Claude Code reads .claude-plugin/, omp prefers .omp-plugin/, Codex reads
-# .agents/plugins/. Claude Code gets no version, so it versions the plugin by marketplace commit.
-# omp's update check (marketplace.autoUpdate=auto) upgrades only to a newer semver catalog
-# version, so its catalog says <major.minor>.<UTC build time>+<hash of the plugin's files>. A
-# rebuild that leaves the files unchanged keeps the previous version; any change gets a newer one.
+# Portable Agent Plugins manifest (Codex, omp). No `extensions` block on the server: omp rejects
+# unknown fields there, and Codex finds the OAuth endpoints through the server's metadata.
+# omp reads this `version`, and its update check (marketplace.autoUpdate=auto) upgrades only to a
+# newer semver. So it is <release>.<UTC build time>+<hash of every other plugin file>: a rebuild
+# that changes nothing keeps the previous version, and any change gets a newer one.
 content_hash=$(cd "$plugin" && find . -type f -print0 | LC_ALL=C sort -z \
   | xargs -0 sha256sum | sha256sum | cut -c1-12)
-if [[ $previous_omp_version =~ ^[0-9]+\.[0-9]+\.[0-9]{14}\+ ]] \
-  && [ "${previous_omp_version##*+}" = "$content_hash" ]; then
-  omp_version=$previous_omp_version
+if [[ $previous_version =~ ^$release\.[0-9]{14}\+ ]] && [ "${previous_version##*+}" = "$content_hash" ]; then
+  version=$previous_version
 else
   build=$(date -u +%Y%m%d%H%M%S)
-  previous_build=${previous_omp_version%%+*}
+  previous_build=${previous_version%%+*}
   previous_build=${previous_build##*.}
   if [[ $previous_build =~ ^[0-9]{14}$ ]] && [ "$build" -le "$previous_build" ]; then
     build=$((previous_build + 1))
   fi
-  omp_version="${plugin_version%.*}.$build+$content_hash"
+  version="$release.$build+$content_hash"
 fi
-cat > "$omp_catalog" <<EOF
+cat > "$plugin/plugin.json" <<EOF
 {
+  "\$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "$name",
-  "owner": { "name": "Docs Vault Kit" },
-  "metadata": { "description": "The team docs vault plugin for this deployment." },
-  "plugins": [
-    { "name": "$name", "source": "./$name", "version": "$omp_version", "description": "$description" }
-  ]
+  "version": "$version",
+  "description": "$description",
+  "license": "MIT"
 }
 EOF
+
+# Marketplace catalogs: Claude Code and omp read .claude-plugin/, Codex reads .agents/plugins/.
 cat > "$out/.claude-plugin/marketplace.json" <<EOF
 {
   "name": "$name",

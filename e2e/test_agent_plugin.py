@@ -49,7 +49,6 @@ def test_every_harness_gets_the_address_and_the_skills(tmp_path: Path) -> None:
 
     for catalog in (
         out / ".claude-plugin" / "marketplace.json",
-        out / ".omp-plugin" / "marketplace.json",
         out / ".agents" / "plugins" / "marketplace.json",
     ):
         entry = json.loads(catalog.read_text())["plugins"][0]
@@ -65,17 +64,16 @@ def test_every_harness_gets_the_address_and_the_skills(tmp_path: Path) -> None:
     assert URL not in "".join(p.read_text() for p in out.rglob("*.json"))
 
 
-def test_omp_catalog_version_grows_only_when_the_plugin_changes(tmp_path: Path) -> None:
-    """omp's auto-update installs only a newer semver catalog version: a rebuild keeps the
-    version when the plugin's files are unchanged and gets a newer one when they change.
-    Claude Code's catalog and manifest carry none (it versions by commit)."""
+def test_portable_version_grows_only_when_the_plugin_changes(tmp_path: Path) -> None:
+    """omp reads plugin.json's version and its auto-update installs only a newer semver: a
+    rebuild keeps the version when the plugin's files are unchanged and gets a newer one when they
+    change. Claude Code's catalog and manifest carry none (it versions by commit)."""
     out = tmp_path / "market"
 
     def version() -> tuple[int, str]:
-        entry = json.loads((out / ".omp-plugin" / "marketplace.json").read_text())["plugins"][0]
-        assert entry["source"] == "./docs-vault"
-        match = re.fullmatch(r"0\.2\.(\d{14})\+([0-9a-f]{12})", entry["version"])
-        assert match, entry["version"]
+        manifest = json.loads((out / "docs-vault" / "plugin.json").read_text())
+        match = re.fullmatch(r"0\.2\.(\d{14})\+([0-9a-f]{12})", manifest["version"])
+        assert match, manifest["version"]
         return int(match[1]), match[2]
 
     assert build("--url", URL, "--out", str(out)).returncode == 0
