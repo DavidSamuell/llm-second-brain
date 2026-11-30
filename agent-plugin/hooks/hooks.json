@@ -1,5 +1,5 @@
 {
-  "description": "Docs vault session capture: context block at session start and after compaction or clear; a capture reminder every 5th prompt. Allowlisted repos only; no credentials.",
+  "description": "Docs vault session capture: context block at session start and after compaction or clear; a capture reminder every 10th prompt. Allowlisted repos only; no credentials.",
   "hooks": {
     "SessionStart": [
       {

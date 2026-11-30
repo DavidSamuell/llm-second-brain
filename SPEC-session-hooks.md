@@ -49,7 +49,7 @@ It works like llm-wiki-database's always-on behaviour, but against the shared va
   4. `complete_source`.
 
   If a step fails, `release_source` hands the source back, and the nightly run picks it up.
-- **Prompt nudge** (Claude Code `UserPromptSubmit`, omp `before_agent_start`): on every 5th prompt of a session, the hook adds a one-line reminder to capture anything durable so far. It never blocks a prompt. (`Stop` isn't used: it can't add context without forcing a continuation.)
+- **Prompt nudge** (Claude Code `UserPromptSubmit`, omp `before_agent_start`): on every 10th prompt of a session, the hook adds a one-line reminder to capture anything durable so far. It never blocks a prompt. (`Stop` isn't used: it can't add context without forcing a continuation.)
 
 ### Before compaction and at session end
 
@@ -73,7 +73,7 @@ bash agent-plugin-dist/docs-vault/hooks/session-start.sh < fixture.json   # hook
 
 - `agent-plugin/hooks/`:
   - `session-start.sh` (repo detection, allowlist, opt-out, context block);
-  - `prompt-nudge.sh` (every 5th prompt, state per session id in `$TMPDIR`);
+  - `prompt-nudge.sh` (every 10th prompt, state per session id in `$TMPDIR`);
   - wiring: Claude Code `hooks/hooks.json` (`SessionStart`, `UserPromptSubmit`); omp `hooks/pre/docs-vault.ts` (calls the same scripts; `before_agent_start`).
 - `scripts/agent-plugin`: copies hooks and wiring, and bakes in the allowlist.
 - `docs/CONNECT-AGENTS.md` (what the plugin does automatically, opt-out, Codex hook trust), and the plugin repo README.
