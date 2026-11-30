@@ -1,6 +1,7 @@
 """scripts/agent-plugin: the per-deployment plugin marketplace for Claude Code, Codex and omp."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -64,24 +65,27 @@ def test_every_harness_gets_the_address_and_the_skills(tmp_path: Path) -> None:
     assert URL not in "".join(p.read_text() for p in out.rglob("*.json"))
 
 
-def test_omp_catalog_version_changes_only_with_the_plugin(tmp_path: Path) -> None:
-    """omp's auto-update compares catalog versions: a rebuild must change it exactly when the
-    plugin's files change. Claude Code's catalog and manifest carry none (commit versioning)."""
+def test_omp_catalog_version_grows_only_when_the_plugin_changes(tmp_path: Path) -> None:
+    """omp's auto-update installs only a newer semver catalog version: a rebuild keeps the
+    version when the plugin's files are unchanged and gets a newer one when they change.
+    Claude Code's catalog and manifest carry none (it versions by commit)."""
     out = tmp_path / "market"
 
-    def version() -> str:
+    def version() -> tuple[int, str]:
         entry = json.loads((out / ".omp-plugin" / "marketplace.json").read_text())["plugins"][0]
         assert entry["source"] == "./docs-vault"
-        return str(entry["version"])
+        match = re.fullmatch(r"0\.2\.(\d{14})\+([0-9a-f]{12})", entry["version"])
+        assert match, entry["version"]
+        return int(match[1]), match[2]
 
     assert build("--url", URL, "--out", str(out)).returncode == 0
     first = version()
-    assert len(first) == 12 and all(c in "0123456789abcdef" for c in first)
     assert build("--url", URL, "--out", str(out)).returncode == 0
     assert version() == first
     capture = build("--url", URL, "--out", str(out), "--capture-repos", "github.com/acme/*")
     assert capture.returncode == 0, capture.stderr
-    assert version() != first
+    second = version()
+    assert second[0] > first[0] and second[1] != first[1]  # newer, even within the same second
 
     assert (
         "version"
