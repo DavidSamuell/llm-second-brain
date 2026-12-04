@@ -2,12 +2,14 @@
 # Build the docs-vault agent plugin for this deployment (SPEC §10.1).
 #
 #   scripts/agent-plugin [--url https://docs-mcp.example.com/mcp] [--out DIR] [--name NAME]
-#                        [--capture-repos 'github.com/your-org/*,git.example.com/group/app']
+#                        [--plugin-dir DIR] [--capture-repos 'github.com/your-org/*,git.example.com/group/app']
 #
 # Writes a plugin marketplace that Claude Code, Codex and omp can install from. The vault's MCP
 # address is written into the plugin, so team members only install it and sign in (OAuth).
 # --capture-repos turns on the session hooks (SPEC-session-hooks) in those repos: comma-separated
 # host/path or host/path/* by origin remote. Empty by default: hooks do nothing.
+# --plugin-dir names the plugin's folder inside the output (default: the plugin name); the
+# installed name stays NAME. A previously generated folder under another name is moved there.
 # Defaults: --url https://$MCP_HOST/mcp from .env, --out ./agent-plugin-dist, --name docs-vault.
 # Publish DIR as a git repository your team can read (see docs/CONNECT-AGENTS.md).
 set -euo pipefail
@@ -16,14 +18,15 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 die() { echo "agent-plugin: $*" >&2; exit 1; }
 
-url="" out="agent-plugin-dist" name="docs-vault" capture_repos=""
+url="" out="agent-plugin-dist" name="docs-vault" plugin_dir="" capture_repos=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --url) [ $# -ge 2 ] || die "--url needs a value"; url="$2"; shift 2 ;;
     --out) [ $# -ge 2 ] || die "--out needs a value"; out="$2"; shift 2 ;;
     --name) [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
+    --plugin-dir) [ $# -ge 2 ] && [ -n "$2" ] || die "--plugin-dir needs a value"; plugin_dir="$2"; shift 2 ;;
     --capture-repos) [ $# -ge 2 ] || die "--capture-repos needs a value"; capture_repos="$2"; shift 2 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -41,7 +44,14 @@ https_re='^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'
 loopback_re='^http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'
 [[ "$url" =~ $https_re || "$url" =~ $loopback_re ]] \
   || die "--url must be https://host[:port]/path (or http on 127.0.0.1/localhost): $url"
-[[ "$name" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "--name must be kebab-case: $name"
+kebab_re='^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+[[ "$name" =~ $kebab_re ]] || die "--name must be kebab-case: $name"
+[ -n "$plugin_dir" ] || plugin_dir="$name"
+reserved_plugin_dir() {
+  case "$1" in vault|ops|assets|raw|wiki|docs|scripts) return 0 ;; *) return 1 ;; esac
+}
+[[ "$plugin_dir" =~ $kebab_re ]] || die "--plugin-dir must be one kebab-case folder name: $plugin_dir"
+! reserved_plugin_dir "$plugin_dir" || die "--plugin-dir $plugin_dir is reserved; choose another name"
 
 # Capture allowlist, one entry per line in the plugin's hooks/capture-repos. Hosts are matched
 # lower-case; GitHub paths too (as vault-core normalises them), other paths keep their case.
@@ -66,10 +76,51 @@ done
 [ ! -e "$out" ] || [ -z "$(ls -A "$out")" ] || [ -f "$out/.claude-plugin/marketplace.json" ] \
   || die "$out exists and is not an agent-plugin output; choose another --out"
 
-plugin="$out/$name"
+# A folder this script generated: a real directory whose two manifests name the plugin $2.
+manifest_name() { sed -n 's/^  "name": "\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -n1; }
+generated_plugin() {
+  local dir="$out/$1"
+  [ -d "$dir" ] && [ ! -L "$dir" ] && [ -f "$dir/plugin.json" ] && [ -f "$dir/.claude-plugin/plugin.json" ] \
+    && [ "$(manifest_name "$dir/plugin.json")" = "$2" ] \
+    && [ "$(manifest_name "$dir/.claude-plugin/plugin.json")" = "$2" ]
+}
+
+# The previous build's plugin folders, as its catalogs list them. Only kebab-case names that hold
+# a generated plugin of the catalog's name are replaced; anything else in $out is left alone.
+previous_name=""
+if [ -f "$out/.claude-plugin/marketplace.json" ]; then
+  previous_name=$(manifest_name "$out/.claude-plugin/marketplace.json")
+fi
+previous_dirs=""
+for previous in \
+  "$(sed -n 's/.*{ "name": "[^"]*", "source": "\.\/\([^"]*\)".*/\1/p' "$out/.claude-plugin/marketplace.json" 2>/dev/null | head -n1)" \
+  "$(sed -n 's/.*"source": { "source": "local", "path": "\.\/\([^"]*\)".*/\1/p' "$out/.agents/plugins/marketplace.json" 2>/dev/null | head -n1)"; do
+  reserved_plugin_dir "$previous" && continue
+  if ! [[ "$previous" =~ $kebab_re ]] || [ -z "$previous_name" ] \
+    || ! generated_plugin "$previous" "$previous_name"; then
+    continue
+  fi
+  case " $previous_dirs " in *" $previous "*) ;; *) previous_dirs="$previous_dirs $previous" ;; esac
+done
+previous_dirs="${previous_dirs# }"
+
+plugin="$out/$plugin_dir"
+# The target folder is replaced only when it is empty or one of our generated plugins.
+if [ -L "$plugin" ] || { [ -e "$plugin" ] && ! { [ -d "$plugin" ] && [ -z "$(ls -A "$plugin")" ]; } \
+  && ! generated_plugin "$plugin_dir" "$name" \
+  && ! { [ -n "$previous_name" ] && generated_plugin "$plugin_dir" "$previous_name"; }; }; then
+  die "$plugin exists and is not a generated plugin; choose another --plugin-dir"
+fi
+
 release=0.2
-# The previous build's portable version, read before the old output is replaced (see below).
-previous_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$plugin/plugin.json" 2>/dev/null | head -n1) || true
+# The previous build's portable version, read before the old output is replaced (see below), so a
+# moved folder keeps its version lineage.
+previous_version=""
+for previous in $previous_dirs; do
+  previous_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$out/$previous/plugin.json" | head -n1)
+  [ -z "$previous_version" ] || break
+done
+for previous in $previous_dirs; do rm -rf "${out:?}/$previous"; done
 rm -rf "$plugin" "$out/.claude-plugin" "$out/.agents" "$out/.omp-plugin"
 mkdir -p "$plugin/.claude-plugin" "$out/.claude-plugin" "$out/.agents/plugins"
 cp -R vault-template/skills "$plugin/skills"
@@ -172,9 +223,12 @@ EOF
 # unknown fields there, and Codex finds the OAuth endpoints through the server's metadata.
 # omp reads this `version`, and its update check (marketplace.autoUpdate=auto) upgrades only to a
 # newer semver. So it is <release>.<UTC build time>+<hash of every other plugin file>: a rebuild
-# that changes nothing keeps the previous version, and any change gets a newer one.
-content_hash=$(cd "$plugin" && find . -type f -print0 | LC_ALL=C sort -z \
-  | xargs -0 sha256sum | sha256sum | cut -c1-12)
+# that changes nothing keeps the previous version, and any change gets a newer one. A folder other
+# than the default counts as a change too, so moving the plugin gives omp a newer version.
+content_hash=$({
+  [ "$plugin_dir" = "$name" ] || printf 'plugin-dir %s\n' "$plugin_dir"
+  cd "$plugin" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+} | sha256sum | cut -c1-12)
 if [[ $previous_version =~ ^$release\.[0-9]{14}\+ ]] && [ "${previous_version##*+}" = "$content_hash" ]; then
   version=$previous_version
 else
@@ -203,7 +257,7 @@ cat > "$out/.claude-plugin/marketplace.json" <<EOF
   "owner": { "name": "Docs Vault Kit" },
   "metadata": { "description": "The team docs vault plugin for this deployment." },
   "plugins": [
-    { "name": "$name", "source": "./$name", "description": "$description" }
+    { "name": "$name", "source": "./$plugin_dir", "description": "$description" }
   ]
 }
 EOF
@@ -213,7 +267,7 @@ cat > "$out/.agents/plugins/marketplace.json" <<EOF
   "plugins": [
     {
       "name": "$name",
-      "source": { "source": "local", "path": "./$name" },
+      "source": { "source": "local", "path": "./$plugin_dir" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Productivity"
     }
@@ -221,7 +275,7 @@ cat > "$out/.agents/plugins/marketplace.json" <<EOF
 }
 EOF
 
-echo "wrote $out (plugin $name@$name, MCP address $url)"
+echo "wrote $out (plugin $name@$name in $plugin_dir/, MCP address $url)"
 if [ -n "$capture_list" ]; then
   echo "session capture in: $(printf '%s' "$capture_list" | paste -sd, -)"
 else

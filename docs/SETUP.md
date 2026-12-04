@@ -348,7 +348,8 @@ On a conflict, git-sync keeps your local copy as `<file>.conflict-<timestamp>.md
 Do **not** point `git-sync` at a plugin repository: it synchronizes a live vault root in both
 directions. For a one-way `vault/` documentation snapshot alongside an existing plugin, use
 `scripts/publish-vault-snapshot`. It fetches current remote content, replaces only `vault/`,
-and pushes without force. It never operates on the live vault or your plugin checkout.
+and pushes without force. By default it uses a bare cache. With `--checkout DIR`, it uses
+a normal HTTPS clone's Git object store but does not alter its worktree, index or local branch.
 
 Requirements: a **private** GitHub repository whose readers/integrations are authorized for the
 exported documents, `gh auth login`, Git, `jq`, `flock` and host `uv` with Python 3.13 available.

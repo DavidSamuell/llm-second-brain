@@ -172,3 +172,114 @@ def test_refuses_to_overwrite_an_unrelated_folder(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert (out / "keep.md").read_text() == "mine"
     assert not (out / "docs-vault").exists()
+
+
+def catalog_sources(out: Path) -> tuple[str, str]:
+    claude = json.loads((out / ".claude-plugin" / "marketplace.json").read_text())["plugins"][0]
+    codex = json.loads((out / ".agents" / "plugins" / "marketplace.json").read_text())["plugins"][0]
+    assert claude["name"] == codex["name"] == "docs-vault"
+    return claude["source"], codex["source"]["path"]
+
+
+def portable_version(plugin: Path) -> tuple[int, str]:
+    manifest = json.loads((plugin / "plugin.json").read_text())
+    match = re.fullmatch(r"0\.2\.(\d{14})\+([0-9a-f]{12})", manifest["version"])
+    assert match, manifest["version"]
+    return int(match[1]), match[2]
+
+
+def test_plugin_dir_moves_the_generated_plugin_and_keeps_its_identity(tmp_path: Path) -> None:
+    """A deployment repo that also holds live docs renames docs-vault/ to plugin/: the installed
+    name and server stay, both catalogs point at the new folder, omp sees a newer version, a
+    rerun is stable and nothing else in the repo is touched."""
+    out = tmp_path / "market"
+    repos = "github.com/bookbot-hive/*,github.com/bookbot-kids/*"
+    assert build("--url", URL, "--out", str(out), "--capture-repos", repos).returncode == 0
+    before = portable_version(out / "docs-vault")
+    (out / "vault" / "wiki").mkdir(parents=True)
+    (out / "vault" / "wiki" / "page.md").write_text("live")
+    (out / "ops").mkdir()
+    (out / "ops" / "notes.md").write_text("ops")
+    (out / "README.md").write_text("repo readme")
+
+    moved = build(
+        "--url", URL, "--out", str(out), "--plugin-dir", "plugin", "--capture-repos", repos
+    )
+    assert moved.returncode == 0, moved.stderr
+    plugin = out / "plugin"
+    assert not (out / "docs-vault").exists()
+    assert catalog_sources(out) == ("./plugin", "./plugin")
+    for manifest in (plugin / "plugin.json", plugin / ".claude-plugin" / "plugin.json"):
+        assert json.loads(manifest.read_text())["name"] == "docs-vault"
+    assert json.loads((plugin / ".mcp.json").read_text())["mcpServers"]["vault"]["url"] == URL
+    assert (plugin / "hooks" / "capture-repos").read_text() == (
+        "github.com/bookbot-hive/*\ngithub.com/bookbot-kids/*\n"
+    )
+    after = portable_version(plugin)
+    assert after[0] > before[0] and after[1] != before[1]  # same files, newer for omp
+
+    rerun = build(
+        "--url", URL, "--out", str(out), "--plugin-dir", "plugin", "--capture-repos", repos
+    )
+    assert rerun.returncode == 0, rerun.stderr
+    assert portable_version(plugin) == after
+    assert (out / "vault" / "wiki" / "page.md").read_text() == "live"
+    assert (out / "ops" / "notes.md").read_text() == "ops"
+    assert (out / "README.md").read_text() == "repo readme"
+    assert sorted(p.name for p in out.iterdir()) == [
+        ".agents",
+        ".claude-plugin",
+        "README.md",
+        "ops",
+        "plugin",
+        "vault",
+    ]
+
+    back = build("--url", URL, "--out", str(out), "--capture-repos", repos)
+    assert back.returncode == 0, back.stderr
+    assert not plugin.exists()
+    assert catalog_sources(out) == ("./docs-vault", "./docs-vault")
+    assert portable_version(out / "docs-vault")[0] > after[0]
+
+
+@pytest.mark.parametrize(
+    "plugin_dir", ["vault", "ops", "../plugin", "a/b", ".git", "Plugin", "plugin-", ""]
+)
+def test_unsafe_plugin_dirs_are_refused(tmp_path: Path, plugin_dir: str) -> None:
+    out = tmp_path / "market"
+    assert build("--url", URL, "--out", str(out)).returncode == 0
+    (out / "vault").mkdir()
+    (out / "vault" / "page.md").write_text("live")
+    before = sorted(str(p.relative_to(out)) for p in out.rglob("*"))
+    result = build("--url", URL, "--out", str(out), "--plugin-dir", plugin_dir)
+    assert result.returncode != 0
+    assert sorted(str(p.relative_to(out)) for p in out.rglob("*")) == before
+    assert (out / "vault" / "page.md").read_text() == "live"
+
+
+def test_plugin_dir_refuses_an_unrelated_folder(tmp_path: Path) -> None:
+    out = tmp_path / "market"
+    assert build("--url", URL, "--out", str(out)).returncode == 0
+    (out / "plugin").mkdir()
+    (out / "plugin" / "keep.md").write_text("mine")
+    result = build("--url", URL, "--out", str(out), "--plugin-dir", "plugin")
+    assert result.returncode != 0
+    assert (out / "plugin" / "keep.md").read_text() == "mine"
+    assert (out / "docs-vault" / "plugin.json").exists()
+    assert catalog_sources(out) == ("./docs-vault", "./docs-vault")
+
+
+def test_catalog_pointing_at_an_unrelated_folder_leaves_it_alone(tmp_path: Path) -> None:
+    out = tmp_path / "market"
+    assert build("--url", URL, "--out", str(out)).returncode == 0
+    (out / "notes").mkdir()
+    (out / "notes" / "keep.md").write_text("mine")
+    for catalog in (
+        out / ".claude-plugin" / "marketplace.json",
+        out / ".agents" / "plugins" / "marketplace.json",
+    ):
+        catalog.write_text(catalog.read_text().replace('"./docs-vault"', '"./notes"'))
+    result = build("--url", URL, "--out", str(out), "--plugin-dir", "plugin")
+    assert result.returncode == 0, result.stderr
+    assert (out / "notes" / "keep.md").read_text() == "mine"
+    assert catalog_sources(out) == ("./plugin", "./plugin")

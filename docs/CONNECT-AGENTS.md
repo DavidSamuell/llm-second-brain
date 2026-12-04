@@ -63,7 +63,10 @@ git remote add origin git@github.com:your-org/docs-vault-plugin.git && git push 
 Make the repository readable by the team (private is fine). OAuth must be on (see above). Below,
 `your-org/docs-vault-plugin` stands for that repository. Leave out `--capture-repos` to ship the
 plugin with session capture off; each build writes the allowlist anew, so pass it on every
-rebuild.
+rebuild. The plugin is written to a folder named after it (`docs-vault/`); pass
+`--plugin-dir plugin` to use another folder name, for example when the repository holds other
+folders too. The installed name stays `docs-vault`, and a rebuild moves a previously generated
+folder there without touching anything else in the repository.
 
 **You**, in your agent:
 

@@ -371,6 +371,29 @@ def test_dry_run_reports_changes_and_pushes_nothing(site: Site) -> None:
     assert not (site.state / "published.json").exists()
 
 
+def test_publish_through_a_live_checkout_never_updates_its_files_or_index(site: Site) -> None:
+    head = seed_remote(site, PLUGIN)
+    checkout = site.root / "checked-out"
+    git(site, "clone", "-q", f"https://github.com/{REPO}.git", str(checkout))
+    site.vault = checkout / "vault"
+    write_files(site.vault, {**DOCS, **PRIVATE})
+    write_files(checkout, {"local.md": b"local staged work\n"})
+    git(site, "add", "local.md", cwd=checkout)
+    index = (checkout / ".git" / "index").read_bytes()
+    archive = make_archive(site, "checked-out.tar.gz")
+    (site.vault / "Home.md").write_text("# A newer live edit\n")
+
+    summary = published(publish(site, archive, "--checkout", str(checkout)), "published")
+    assert summary["commit"] == tip(site)
+    assert snapshot_docs(remote_files(site)) == DOCS
+    assert outside_vault(remote_files(site)) == PLUGIN
+    assert git(site, "rev-parse", "HEAD", cwd=checkout).decode().strip() == head
+    assert (checkout / ".git" / "index").read_bytes() == index
+    assert (site.vault / "Home.md").read_text() == "# A newer live edit\n"
+    assert not (site.vault / ".backup.json").exists()
+    assert not (site.state / "cache.git").exists()
+
+
 @pytest.mark.parametrize("visibility", ["public", "internal"])
 def test_repository_that_is_not_private_gets_nothing(site: Site, visibility: str) -> None:
     head = seed_remote(site, PLUGIN)
