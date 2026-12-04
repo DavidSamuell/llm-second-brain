@@ -20,8 +20,8 @@
 # never sourced): DATA_PATH, MCP_PORT, BIND_ADDR, ALERT_WEBHOOK. Optional: MAINTENANCE_MCP_URL
 # (default http://<BIND_ADDR or 127.0.0.1>:<MCP_PORT>/mcp), MAINTENANCE_MODEL,
 # MAINTENANCE_MAX_TURNS (300; 500 for --dream), MAINTENANCE_TIMEOUT, MAINTENANCE_FULL_EVERY_DAYS
-# (7), MAINTENANCE_CODEX_FALLBACK_MODEL (rerun with Codex CLI on this model when Claude Code is
-# rejected by a usage or rate limit; empty = no fallback), MAINTENANCE_AGENT_COMMAND
+# (7), MAINTENANCE_CODEX_FALLBACK_MODEL (retry a failed Claude attempt once with Codex CLI;
+# empty = no fallback), MAINTENANCE_AGENT_COMMAND
 # (trusted operator or test command that replaces Claude Code; see docs/SETUP.md). Never run as
 # root.
 set -euo pipefail
@@ -611,117 +611,145 @@ run_codex() {  # run_codex MODEL: same prompt and vault access through Codex CLI
     || echo '{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "unreadable Codex output"}' > "$OUT"
 }
 
-# A usage or rate-limit rejection: Claude Code prints it as the result text (or on stderr).
-# Not a timeout, budget or turn limit: those runs did work and would only fail again.
-claude_limited() {
-  local last
-  last=$(grep -E '^[[:space:]]*\{' "$OUT" | tail -n1) || last=
-  case "$status" in 124|137) return 1 ;; esac
-  jq -e '.subtype == "error_max_budget_usd" or .subtype == "error_max_turns"' >/dev/null 2>&1 <<<"$last" \
-    && return 1
-  [ "$status" != 0 ] || jq -e '.is_error == true' >/dev/null 2>&1 <<<"$last" || return 1
-  grep -qiE "hit your [a-z0-9 -]*limit|usage limit|rate[ _-]?limit|limit reached|quota|credit balance|overloaded" \
-    "$OUT" "$ERR"
+run_agent() {
+  case "$runner" in
+    operator)
+      (cd "$WORK" && env -u ALERT_WEBHOOK \
+        MAINTENANCE_MCP_CONFIG="$PRIV/mcp.json" MAINTENANCE_PROMPT_FILE="$WORK/prompt.md" \
+        MAINTENANCE_RUN_ID="$RUN_ID" MAINTENANCE_DRY_RUN="$([ "$MODE" = dry-run ] && echo 1 || echo 0)" \
+        MAINTENANCE_STAGE="$STAGE" MAINTENANCE_REPORT="$REPORT" \
+        MAINTENANCE_MAX_SOURCES="$MAX_SOURCES" MAINTENANCE_MAX_BUDGET_USD="$BUDGET" \
+        MAINTENANCE_AFTER_BACKUP_FAILURE="$AFTER_BACKUP_FAILURE" \
+        timeout -k 30 "$TIMEOUT" bash -c "$MAINTENANCE_AGENT_COMMAND") 9>&- > "$OUT" 2> "$ERR" || status=$?
+      ;;
+    claude) run_claude ;;
+    codex) run_codex "$FALLBACK" ;;
+  esac
 }
 
-if [ -n "${MAINTENANCE_AGENT_COMMAND:-}" ]; then
-  (cd "$WORK" && env -u ALERT_WEBHOOK \
-    MAINTENANCE_MCP_CONFIG="$PRIV/mcp.json" MAINTENANCE_PROMPT_FILE="$WORK/prompt.md" \
-    MAINTENANCE_RUN_ID="$RUN_ID" MAINTENANCE_DRY_RUN="$([ "$MODE" = dry-run ] && echo 1 || echo 0)" \
-    MAINTENANCE_STAGE="$STAGE" MAINTENANCE_REPORT="$REPORT" \
-    MAINTENANCE_MAX_SOURCES="$MAX_SOURCES" MAINTENANCE_MAX_BUDGET_USD="$BUDGET" \
-    MAINTENANCE_AFTER_BACKUP_FAILURE="$AFTER_BACKUP_FAILURE" \
-    timeout -k 30 "$TIMEOUT" bash -c "$MAINTENANCE_AGENT_COMMAND") 9>&- > "$OUT" 2> "$ERR" || status=$?
-else
-  command -v claude >/dev/null || fail "Claude Code (claude) is not installed for this user"
-  run_claude
-  FALLBACK=${MAINTENANCE_CODEX_FALLBACK_MODEL:-}
-  if [ -n "$FALLBACK" ] && claude_limited; then
-    why=$(grep -E '^[[:space:]]*\{' "$OUT" | tail -n1 | jq -r '.result // empty | strings | split("\n")[0]' 2>/dev/null | redact) || why=
-    log "Claude Code was rejected by a usage limit (${why:-exit $status}); rerunning with Codex ($FALLBACK)"
-    command -v codex >/dev/null || fail "Claude Code hit a usage limit and Codex CLI (codex) is not installed for the fallback"
-    status=0
-    run_codex "$FALLBACK"
+check_result() {
+  # The last JSON result is authoritative; stdout may contain other lines.
+  result=$(grep -E '^[[:space:]]*\{' "$OUT" | jq -c 'select(type == "object" and .type == "result")' 2>/dev/null | tail -n1) || true
+  cost=$(jq -r '.total_cost_usd // empty | numbers' <<<"$result" 2>/dev/null) || cost=
+  subtype=$(jq -r '.subtype // empty' <<<"$result" 2>/dev/null) || subtype=
+  if [ -n "$cost" ]; then
+    log "cost \$$cost (budget \$$BUDGET)"
+    awk -v c="$cost" -v b="$BUDGET" 'BEGIN { exit !(c > b) }' \
+      && log "warning: the reported cost is above the budget (the cap is checked between requests)"
+  else
+    log "cost unavailable (the agent reported no total_cost_usd)"
   fi
-fi
+  final=$(jq -r '.result // empty | strings' <<<"$result" 2>/dev/null) || final=
+  if [ -n "$final" ]; then
+    { echo "--- agent final text ---"; redact <<<"$final"; echo "---"; } >> "$LOG"
+  fi
+  if [ "$status" != 0 ] && [ -s "$ERR" ]; then
+    { echo "--- agent stderr (last 40 lines) ---"; tail -n 40 "$ERR" | redact; echo "---"; } >> "$LOG"
+  fi
 
-# The result: the last JSON object with "type": "result" (what claude -p --output-format json prints).
-result=$(grep -E '^[[:space:]]*\{' "$OUT" | jq -c 'select(type == "object" and .type == "result")' 2>/dev/null | tail -n1) || true
-cost=$(jq -r '.total_cost_usd // empty | numbers' <<<"$result" 2>/dev/null) || cost=
-subtype=$(jq -r '.subtype // empty' <<<"$result" 2>/dev/null) || subtype=
-if [ -n "$cost" ]; then
-  log "cost \$$cost (budget \$$BUDGET)"
-  awk -v c="$cost" -v b="$BUDGET" 'BEGIN { exit !(c > b) }' \
-    && log "warning: the reported cost is above the budget (the cap is checked between requests)"
-else
-  log "cost unavailable (the agent reported no total_cost_usd)"
-fi
-final=$(jq -r '.result // empty | strings' <<<"$result" 2>/dev/null) || final=
-if [ -n "$final" ]; then
-  { echo "--- agent final text ---"; redact <<<"$final"; echo "---"; } >> "$LOG"
-fi
-if [ "$status" != 0 ] && [ -s "$ERR" ]; then
-  { echo "--- agent stderr (last 40 lines) ---"; tail -n 40 "$ERR" | redact; echo "---"; } >> "$LOG"
-fi
+  if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+    attempt_error="the agent hit the $TIMEOUT time limit"
+  elif [ "$subtype" = error_max_budget_usd ]; then
+    attempt_error="the agent stopped at the \$$BUDGET budget"
+  elif [ "$subtype" = error_max_turns ]; then
+    attempt_error="the agent stopped at the turn limit"
+  elif [ "$status" != 0 ]; then
+    attempt_error="the agent exited with status $status"
+  elif [ -z "$result" ]; then
+    attempt_error="the agent printed no result JSON"
+  elif ! jq -e '.subtype == "success" and .is_error == false' >/dev/null <<<"$result"; then
+    attempt_error="the agent reported an error"
+  else
+    return 0
+  fi
+  return 1
+}
 
-case "$status" in 124|137) fail "the agent hit the $TIMEOUT time limit" ;; esac
-[ "$subtype" != error_max_budget_usd ] || fail "the agent stopped at the \$$BUDGET budget"
-[ "$subtype" != error_max_turns ] || fail "the agent stopped at the turn limit"
-[ "$status" = 0 ] || fail "the agent exited with status $status"
-[ -n "$result" ] || fail "the agent printed no result JSON"
-if ! jq -e '.subtype == "success" and .is_error == false' >/dev/null <<<"$result"; then
-  fail "the agent reported an error"
-fi
+check_report() {
+  local declared_errors declared_unresolved error_lines unresolved_lines missing first_missing path last
+  report_state || fail "after the run: $MCP_ERROR"
+  AFTER=$REPORT_VERSION
+  if [ "$MODE" = dry-run ]; then
+    [ "$AFTER" = "$BEFORE" ] || fail "$REPORT changed during a dry run"
+    return 0
+  fi
 
-report_state || fail "after the run: $MCP_ERROR"
-AFTER=$REPORT_VERSION
+  # Only this attempt's report counts; a failed primary may leave a report with the same run ID.
+  if [ "$AFTER" = absent ]; then
+    attempt_error="the agent wrote no $REPORT"
+  elif [ "$AFTER" = "$BEFORE" ]; then
+    attempt_error="$REPORT was not rewritten this run"
+  elif ! grep -qxF "$NONCE_KEY: $RUN_ID" "$PRIV/report.md"; then
+    attempt_error="$REPORT is not from this run (no $NONCE_KEY: $RUN_ID line)"
+  else
+    declared_errors=$(sed -nE 's/^errors:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$PRIV/report.md" | head -n1)
+    declared_unresolved=$(sed -nE 's/^unresolved:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$PRIV/report.md" | head -n1)
+    if [ -z "$declared_errors" ] || [ -z "$declared_unresolved" ]; then
+      attempt_error="$REPORT has no errors:/unresolved: counts under ## Outcome"
+    else
+      error_lines=$(grep -cE '^- error: ' "$PRIV/report.md") || true
+      unresolved_lines=$(grep -cE '^- unresolved: ' "$PRIV/report.md") || true
+      # Only zero/nonzero matters; do not interpret untrusted decimal text as shell integers.
+      errors=$declared_errors
+      unresolved=$declared_unresolved
+      [ "$error_lines" = 0 ] || errors=$error_lines
+      [ "$unresolved_lines" = 0 ] || unresolved=$unresolved_lines
+      if [[ $errors =~ [1-9] ]]; then attempt_error="$REPORT lists $errors error(s)"; fi
+    fi
+  fi
+  [ -z "$attempt_error" ] || return 1
+
+  if [ "$pages" -gt 0 ]; then
+    # Pages the run didn't finish keep their place in the next window.
+    # shellcheck disable=SC2016
+    sed -n '/^## Pages/,/^## /p' "$PRIV/report.md" | sed -nE 's/^- `?([^`:[:space:]]+)`?: .*/\1/p' \
+      > "$PRIV/covered.txt"
+    missing=0 first_missing=
+    while IFS=$'\t' read -r path last; do
+      grep -qxF -- "$path" "$PRIV/covered.txt" && continue
+      missing=$((missing + 1))
+      [ -n "$first_missing" ] || first_missing=$last
+    done < "$PRIV/scope.tsv"
+    if [ "$missing" = "$pages" ]; then
+      attempt_error="$REPORT lists none of the $pages pages in scope under ## Pages"
+      return 1
+    fi
+    if [ "$missing" -gt 0 ]; then
+      NEXT_SINCE=$first_missing
+      log "$missing of $pages pages were not finished; they stay in scope for the next run"
+    fi
+  fi
+}
+
+runner=claude
+[ -z "${MAINTENANCE_AGENT_COMMAND:-}" ] || runner=operator
+FALLBACK=$(env_value MAINTENANCE_CODEX_FALLBACK_MODEL "")
+while :; do
+  status=0 attempt_error='' AFTER=''
+  run_agent
+  if check_result && check_report; then break; fi
+  [ "$runner" = claude ] && [ -n "$FALLBACK" ] || fail "$attempt_error"
+  command -v codex >/dev/null || fail "$attempt_error; Codex CLI is not installed for the fallback"
+
+  if [ -z "$AFTER" ]; then
+    report_state || fail "before the fallback: $MCP_ERROR"
+    AFTER=$REPORT_VERSION
+  fi
+  if [ "$MODE" = dry-run ] && [ "$AFTER" != "$BEFORE" ]; then
+    fail "$REPORT changed during a dry run"
+  fi
+  BEFORE=$AFTER
+  log "Claude Code failed ($attempt_error); retrying once with Codex ($FALLBACK)"
+  runner=codex
+done
 
 if [ "$MODE" = dry-run ]; then
-  [ "$AFTER" = "$BEFORE" ] || fail "$REPORT changed during a dry run"
   if [ "$STAGE" = dream ]; then preview=$STATE/$TODAY-dream-preview-$RUN_ID.md
   else preview=$STATE/$TODAY-preview-$RUN_ID.md; fi
   redact <<<"$final" > "$preview"
   DECIDED=1
   log "dry run done; preview in $preview (nothing was written to the vault)"
   exit 0
-fi
-
-# -- outcome: judged from the report read back through vault-mcp, not the agent's word ------------
-[ "$AFTER" != absent ] || fail "the agent wrote no $REPORT"
-[ "$AFTER" != "$BEFORE" ] || fail "$REPORT was not rewritten this run"
-grep -qxF "$NONCE_KEY: $RUN_ID" "$PRIV/report.md" \
-  || fail "$REPORT is not from this run (no $NONCE_KEY: $RUN_ID line)"
-declared_errors=$(sed -nE 's/^errors:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$PRIV/report.md" | head -n1)
-declared_unresolved=$(sed -nE 's/^unresolved:[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' "$PRIV/report.md" | head -n1)
-if [ -z "$declared_errors" ] || [ -z "$declared_unresolved" ]; then
-  fail "$REPORT has no errors:/unresolved: counts under ## Outcome"
-fi
-error_lines=$(grep -cE '^- error: ' "$PRIV/report.md") || true
-unresolved_lines=$(grep -cE '^- unresolved: ' "$PRIV/report.md") || true
-# Only zero/nonzero matters; do not interpret untrusted decimal text as shell integers.
-errors=$declared_errors
-unresolved=$declared_unresolved
-[ "$error_lines" = 0 ] || errors=$error_lines
-[ "$unresolved_lines" = 0 ] || unresolved=$unresolved_lines
-if [[ $errors =~ [1-9] ]]; then fail "$REPORT lists $errors error(s)"; fi
-
-if [ "$pages" -gt 0 ]; then
-  # Coverage, from the report's ## Pages list: pages the run didn't finish keep their place,
-  # so the next window starts at the first of them. The backticks are literal (code-formatted paths).
-  # shellcheck disable=SC2016
-  sed -n '/^## Pages/,/^## /p' "$PRIV/report.md" | sed -nE 's/^- `?([^`:[:space:]]+)`?: .*/\1/p' \
-    > "$PRIV/covered.txt"
-  missing=0 first_missing=
-  while IFS=$'\t' read -r path last; do
-    grep -qxF -- "$path" "$PRIV/covered.txt" && continue
-    missing=$((missing + 1))
-    [ -n "$first_missing" ] || first_missing=$last
-  done < "$PRIV/scope.tsv"
-  [ "$missing" -lt "$pages" ] || fail "$REPORT lists none of the $pages pages in scope under ## Pages"
-  if [ "$missing" -gt 0 ]; then
-    NEXT_SINCE=$first_missing
-    log "$missing of $pages pages were not finished; they stay in scope for the next run"
-  fi
 fi
 
 DECIDED=1

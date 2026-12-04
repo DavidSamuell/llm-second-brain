@@ -5,6 +5,7 @@ through vault-mcp and posts one maintenance_failed alert per failed run."""
 import asyncio
 import fcntl
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -283,6 +284,106 @@ def test_failed_run_posts_exactly_one_alert(maint: Maint, tmp_path: Path, mode: 
     assert "vmcp_" not in payload and "stub failure" not in payload
     assert not any(t in Path(log_path).read_text() for t in maint.tokens.values())
     assert list(run.tmpdir.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("primary", "fallback", "retried", "success"),
+    [
+        ("rate", "reportonly", True, True),
+        ("fail", "reportonly", True, True),
+        ("sleep", "reportonly", True, True),
+        ("errorline", "reportonly", True, True),
+        ("errorline", "noreport", True, False),
+        ("reportonly", "fail", False, True),
+    ],
+)
+def test_claude_fallback_requires_its_own_successful_attempt(
+    maint: Maint, tmp_path: Path, primary: str, fallback: str, retried: bool, success: bool
+) -> None:
+    # Keep these attempts' rate limits and sweep checkpoints separate from other tests.
+    data = tmp_path / "data"
+    state = data / "maintenance"
+    state.mkdir(parents=True)
+    token = maint.stack.token(
+        "create",
+        "--name",
+        f"fallback-{primary}-{fallback}",
+        "--owner",
+        "ops@example.com",
+        "--scope",
+        "write",
+    )
+    token_file = state / "token"
+    token_file.write_text(f"{token}\n")
+    token_file.chmod(0o600)
+    maint.hook.posts.clear()
+    # Simulate only the model CLIs; the scripted agent writes through the real vault MCP.
+    cli = (
+        f"#!{sys.executable}\n"
+        + r"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+args = sys.argv[1:]
+claude = Path(sys.argv[0]).name == "claude"
+mode = os.environ["TEST_CLAUDE" if claude else "TEST_CODEX"]
+model_flag, model = ("--model", "claude-opus-5-5") if claude else ("-m", "gpt-6.2-sol")
+assert args[args.index(model_flag) + 1] == model
+if mode == "rate":
+    print(json.dumps({"type": "result", "is_error": True, "result": "rate limit exceeded"}))
+    sys.exit(0)
+
+prompt = Path("prompt.md")
+run_id = re.search(r"maintenance_run: (\d{8}T\d{6}Z-[0-9a-f]{8})", prompt.read_text())[1]
+last = None if claude else Path(args[args.index("-o") + 1])
+config = Path(args[args.index("--mcp-config") + 1]) if claude else last.with_name("mcp.json")
+result = subprocess.run(
+    [sys.executable, os.environ["TEST_AGENT"]], capture_output=True, text=True,
+    env={**os.environ, "STUB_MODE": mode, "MAINTENANCE_MCP_CONFIG": str(config),
+         "MAINTENANCE_PROMPT_FILE": str(prompt), "MAINTENANCE_RUN_ID": run_id},
+)
+sys.stderr.write(result.stderr)
+if claude:
+    sys.stdout.write(result.stdout)
+elif result.returncode == 0:
+    last.write_text(json.loads(result.stdout)["result"])
+    print(json.dumps({"type": "turn.completed"}))
+sys.exit(result.returncode)
+"""
+    )
+    for name in ("claude", "codex"):
+        tool = tmp_path / name
+        tool.write_text(cli)
+        tool.chmod(0o700)
+
+    run = maintenance(
+        maint.stack,
+        maint.hook,
+        tmp_path,
+        "--full",
+        "--timeout",
+        "5s",
+        DATA_PATH=str(data),
+        MAINTENANCE_AGENT_COMMAND="",
+        MAINTENANCE_MODEL="claude-opus-5-5",
+        MAINTENANCE_CODEX_FALLBACK_MODEL="gpt-6.2-sol",
+        PATH=f"{tmp_path}:{os.environ['PATH']}",
+        TEST_CLAUDE=primary,
+        TEST_CODEX=fallback,
+        TEST_AGENT=str(STUB),
+    )
+    assert run.output.count("retrying once with Codex (gpt-6.2-sol)") == int(retried), run.output
+    if success:
+        assert run.proc.returncode == 0, run.output
+        assert maint.hook.posts == []
+    else:
+        assert run.proc.returncode == 1, run.output
+        [alert] = maint.hook.posts
+        assert "was not rewritten this run" in alert["message"]
 
 
 def test_unreachable_vault_mcp_and_rejected_token_fail_before_the_agent(

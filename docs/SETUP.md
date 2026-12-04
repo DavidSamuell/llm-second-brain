@@ -517,12 +517,12 @@ timezone; report dates and log filenames use UTC.
 | Option or setting | Meaning |
 |---|---|
 | `--max-budget-usd N` | Claude Code's `--max-budget-usd` (default `5`). It is Claude Code's own cost estimate, checked between requests, so a run can end slightly above it; it is not a billing cap. |
-| `--timeout D` / `MAINTENANCE_TIMEOUT` | Agent wall-clock limit (default `45m`; `30s`, `2h` and plain seconds work), then up to 30 seconds kill grace. Each MCP probe has its own 30-second limit. |
+| `--timeout D` / `MAINTENANCE_TIMEOUT` | Wall-clock limit per agent attempt (default `45m`; `30s`, `2h` and plain seconds work), then up to 30 seconds kill grace. Each MCP probe has its own 30-second limit. |
 | `--max-sources N` | Requested source limit for the agent workflow (default `30`), not a server-side claim quota; remaining sources wait for the next night. |
 | `--max-pages N` | Most changed pages the semantic checks cover in one night (default `80`; `40` for `--dream`). The oldest changes go first; the rest wait for the next night. |
 | `--full` / `MAINTENANCE_FULL_EVERY_DAYS` | Force a full semantic sweep tonight / days between automatic full sweeps (default `7`). State: `DATA_PATH/maintenance/lint-since` and `lint-last-full`. |
 | `MAINTENANCE_MODEL` | Model passed to Claude Code; empty = its default. |
-| `MAINTENANCE_CODEX_FALLBACK_MODEL` | Codex model for the fallback (for example `gpt-6.2-sol`); empty = no fallback. When Claude Code is rejected by a usage or rate limit (not a timeout, budget or turn limit), the same run is retried once with `codex exec` under the host user's Codex login (`codex login`, ChatGPT or API key). Codex gets only this run's vault server, no shell, a read-only sandbox and no web search; it reports no dollar cost, so the log says "cost unavailable" and only the timeout bounds it. The log line names the Claude rejection. |
+| `MAINTENANCE_CODEX_FALLBACK_MODEL` | Codex model for one retry after a failed Claude attempt (for example `gpt-6.2-sol`); empty = no fallback. This covers rate limits, failed or timed-out runs, and missing or failed reports. Vault connectivity failures and dry-run writes still fail immediately. The retry uses the host Codex login and must produce its own result and report. It has the same per-attempt timeout and vault permissions, no shell or web search, and no dollar budget flag. |
 | `MAINTENANCE_MAX_TURNS` | Claude Code's `--max-turns` (default `300`). |
 | `MAINTENANCE_MCP_URL` | vault-mcp endpoint (default `http://<BIND_ADDR>:<MCP_PORT>/mcp`, with `127.0.0.1` for `0.0.0.0`). |
 | `DATA_PATH`, `MCP_PORT`, `BIND_ADDR`, `ALERT_WEBHOOK`, `DOMAIN` | Taken from the environment, else read as plain `KEY=value` lines from `.env` (or `ENV_FILE`). `.env` is never executed. |

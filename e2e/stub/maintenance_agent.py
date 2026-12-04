@@ -132,6 +132,8 @@ async def main() -> None:
             await write_report(c, report(unresolved=unresolved, pages=tuple(seen["scope"])))
             await call(c, "append", {"path": "_system/log.md",
                                      "text": f"- maintenance {RUN_ID} — 1 fix (by maintenance)\n"})  # fmt: skip
+        elif MODE == "reportonly":
+            await write_report(c, report(pages=tuple(seen["scope"])))
         elif MODE == "errorline":
             await write_report(c, report(errors=("graph_lint: tool kept failing",)))
         elif MODE == "stale":  # rewrites the report, but not as this run
