@@ -384,9 +384,9 @@ is not a guarantee of no sensitive content. Keep the existing full archive backu
 attachments, databases, credentials and per-edit history.
 
 For scheduling, create a fresh archive on **local private storage**, publish it, and alert on a
-nonzero exit; do not make GitHub publication depend on reading the NAS. Keep NAS backup and
-maintenance attempts independent. Bookbot's host wrapper runs its GitHub snapshot first, then
-the existing NAS backup and maintenance, with a separate `github_backup_failed` Slack alert.
+nonzero exit. Keep full-archive backup, maintenance, and document publication independent of
+any one storage destination failing. Bookbot takes its encrypted GitHub recovery backup before
+maintenance and attempts the document push afterwards, with separate failure alerts.
 No automatic non-fast-forward retry occurs; the next scheduled run fetches the latest branch.
 
 For a document-only recovery, copy `vault/` to a new empty folder, excluding `.backup.json`.
