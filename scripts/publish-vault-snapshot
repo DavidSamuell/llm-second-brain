@@ -75,9 +75,10 @@ archive="$(realpath -e -- "$archive" 2>/dev/null)" || die "archive not found"
 
 if [ -n "$checkout" ]; then
   checkout="$(realpath -e -- "$checkout" 2>/dev/null)" || die "checkout not found"
-  [ -d "$checkout/.git" ] && [ ! -L "$checkout/.git" ] \
-    && [ "$(git -C "$checkout" rev-parse --show-toplevel)" = "$checkout" ] \
-    || die "--checkout needs a normal Git clone"
+  if [ ! -d "$checkout/.git" ] || [ -L "$checkout/.git" ] \
+    || [ "$(git -C "$checkout" rev-parse --show-toplevel)" != "$checkout" ]; then
+    die "--checkout needs a normal Git clone"
+  fi
   [ "$(git -C "$checkout" config --get remote.origin.url)" = "$url" ] \
     || die "--checkout origin must be $url"
 fi

@@ -24,7 +24,8 @@ while [ $# -gt 0 ]; do
     --url) [ $# -ge 2 ] || die "--url needs a value"; url="$2"; shift 2 ;;
     --out) [ $# -ge 2 ] || die "--out needs a value"; out="$2"; shift 2 ;;
     --name) [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
-    --plugin-dir) [ $# -ge 2 ] && [ -n "$2" ] || die "--plugin-dir needs a value"; plugin_dir="$2"; shift 2 ;;
+    --plugin-dir) [ $# -ge 2 ] || die "--plugin-dir needs a value"
+                  [ -n "$2" ] || die "--plugin-dir needs a value"; plugin_dir="$2"; shift 2 ;;
     --capture-repos) [ $# -ge 2 ] || die "--capture-repos needs a value"; capture_repos="$2"; shift 2 ;;
     -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;

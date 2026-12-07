@@ -728,7 +728,7 @@ while :; do
   status=0 attempt_error='' AFTER=''
   run_agent
   if check_result && check_report; then break; fi
-  [ "$runner" = claude ] && [ -n "$FALLBACK" ] || fail "$attempt_error"
+  if [ "$runner" != claude ] || [ -z "$FALLBACK" ]; then fail "$attempt_error"; fi
   command -v codex >/dev/null || fail "$attempt_error; Codex CLI is not installed for the fallback"
 
   if [ -z "$AFTER" ]; then
