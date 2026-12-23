@@ -44,6 +44,7 @@ def observe(token: str) -> dict[str, Any]:
         "dry_run": os.environ.get("MAINTENANCE_DRY_RUN"),
         "prompt": (prompt := Path(os.environ["MAINTENANCE_PROMPT_FILE"]).read_text()),
         "scope": re.findall(r"^- (\S+) \(last changed", prompt, re.MULTILINE),
+        "too_large": re.findall(r"^- (\S+) \(\d+ KB\)$", prompt, re.MULTILINE),
         "stage": STAGE,
         "full": "FULL SWEEP" in prompt,
     }
@@ -115,6 +116,9 @@ async def main() -> None:
                                      "text": f"- dream {RUN_ID} — 1 claim corrected (by maintenance-dream)\n"})  # fmt: skip
         elif MODE == "dreampartial":  # finishes only the first page in scope
             await write_report(c, report(pages=tuple(seen["scope"][:1])))
+        elif MODE == "dreamlarge":  # finishes its scope, lists the pages too large to read
+            unresolved = tuple(f"{p}: too large to read; split it" for p in seen["too_large"])
+            await write_report(c, report(unresolved=unresolved, pages=tuple(seen["scope"])))
         elif MODE == "dreamnone":  # finishes no page at all
             await write_report(c, report())
         elif MODE in ("ok", "unresolved"):

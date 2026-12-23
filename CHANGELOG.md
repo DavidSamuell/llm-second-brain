@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A changed page too large for the agent's read tools (about 50 KB and up) no longer fails the nightly dream or lint run and keeps it from moving its window. `scripts/maintenance` looks up page sizes before the agent starts; pages over `MAINTENANCE_MAX_PAGE_KB` (default 40) are not read, are listed under `## Unresolved` as too large to read with a review item to split them, and count as finished. Other reads that are too large (a cited source, `_system/log.md`) are unresolved findings, not errors.
 - The nightly Ignis browser check now creates its own note through MCP instead of reusing the index recently saved by the history tests. This removes cross-test `recently_edited` failures without disabling the human-edit grace period or weakening the editor-refresh assertions.
 - Corrected Ruff formatting in the isolated Ignis browser test so the repository-wide CI formatting gate passes; test behavior and checks are unchanged.
 - Rewrote snapshot publisher guards as explicit conditions and removed an unused comparison result, preserving fail-closed checks while passing ShellCheck.

@@ -48,7 +48,7 @@ It replaces "agent-runner `LINT_CRON`" as the recommended path for deployments t
    - duplicate pages on one topic;
    - human docs out of step with the wiki.
 
-   The script picks the changed pages from history, as the dream does ([SPEC-dreaming.md](SPEC-dreaming.md)): pages under `domains/`, `shared/`, `wiki/` and `Home.md` changed since `DATA_PATH/maintenance/lint-since`, leaving out lint's own `maintenance` edits; oldest first, at most `--max-pages` (default 80). The report lists the pages it finished under `## Pages`; the rest stay in scope for the next night.
+   The script picks the changed pages from history, as the dream does ([SPEC-dreaming.md](SPEC-dreaming.md)): pages under `domains/`, `shared/`, `wiki/` and `Home.md` changed since `DATA_PATH/maintenance/lint-since`, leaving out lint's own `maintenance` edits; oldest first, at most `--max-pages` (default 80). Pages over `MAINTENANCE_MAX_PAGE_KB` (default 40 KB) are listed as too large to read under `## Unresolved` instead of read, as in the dream. The report lists the pages it finished under `## Pages`; the rest stay in scope for the next night.
 4. **Fix** what it may, following doc-authoring and write-policy rules (edits apply directly). File review items for what needs a person's decision.
 5. **Report:** write `_system/lint-report.md` (date, counts per check, fixes made, items filed), append one `_system/log.md` line, and archive ticked review items to `_system/review-archive.md`.
 
