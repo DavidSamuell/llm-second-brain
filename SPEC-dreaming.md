@@ -32,7 +32,8 @@ The script, not the agent, decides the scope:
 2. `vault-watcher history changes --since <since> --exclude-credential maintenance-dream` lists every path with a version at or after `since`, from any source (web, agents, git, restores), leaving out versions written only by the dream itself.
 3. In scope: existing Markdown pages under `domains/`, `shared/`, `wiki/` and `Home.md`. Never `_system/`, `raw/`, `skills/`, `AGENTS.md`, `CLAUDE.md`, templates or the ontology. Deleted pages are skipped.
 4. Oldest change first, at most `--max-pages`. When more pages changed, the next `since` is the last change time of the first page left out, so it is picked up next night.
-5. Nothing in scope: no agent runs, the log says so, and `dream-since` moves forward. No cost.
+5. Pages over `MAINTENANCE_MAX_PAGE_KB` (default 40 KB; sizes from vault-mcp `list`) are too large for the agent's read tools: a `read` returns the page twice (text and structured content) and Claude Code drops MCP results over about 25,000 tokens, so a page of about 50 KB or more can't be read. They are not given to the agent to read. The prompt lists them apart; the report puts each under `## Unresolved` as "too large to read; split it", with a review item asking a person to split it. They count as finished, so the window moves past them instead of failing the run and picking them again every night. The run ends `unresolved`, not `ok`, even if the agent leaves the line out.
+6. Nothing in scope: no agent runs, the log says so, and `dream-since` moves forward. No cost.
 
 ### The job
 
@@ -41,6 +42,8 @@ The script, not the agent, decides the scope:
 3. **Promote:** for every project whose docs are in scope, keep its `README.md` `## Summary` within 900 characters and `## Status` within 180 (what `project_context` shows). Move detail into the project's docs and leave a link; never drop a fact.
 4. **Patterns:** read the last 7 days of `_system/log.md`. When two or more sources record the same incident, workaround or rule but no runbook or wiki page states it, add it to the right page, citing every source.
 5. **Report:** write `_system/dream-report.md` with `dream_run: <run id>`, the same `## Outcome` counts as the lint report, a `## Pages` line for every page in scope it finished, and a line per action. Append one `_system/log.md` line.
+
+Any other read that is too large for the agent's tools (a cited source, a neighbour, `_system/log.md`) is not an error either: the agent goes on without it and lists it under `## Unresolved`.
 
 Rules: the vault's write policy and doc-authoring apply; `maintainer: human` pages and decision records are never edited (review item instead); no deletes; no new domains; the meaning of a page changes only on a cited source.
 
@@ -60,7 +63,7 @@ scripts/history changes --since 2026-11-24T00:00:00Z --exclude-credential mainte
 ## Testing strategy
 
 - Unit: `HistoryStore.changes_since` (window, deletes, excluded audit ids) and `history changes` (audit join, JSON output).
-- e2e with the stub agent: a dream sees exactly the pages changed since the last dream; its own edits are not in the next scope; nothing changed means no agent and no cost; a failed dream sends one `dream_failed` alert and keeps `dream-since`; a dry run can't write and keeps `dream-since`.
+- e2e with the stub agent: a dream sees exactly the pages changed since the last dream; its own edits are not in the next scope; nothing changed means no agent and no cost; a failed dream sends one `dream_failed` alert and keeps `dream-since`; a dry run can't write and keeps `dream-since`; a page over the size limit is listed as too large to read, not given to the agent, and the window moves past it, including when it is the only page in scope.
 - Manual (live, Bookbot): one preview and one real dream reviewed by a person.
 
 ## Boundaries

@@ -590,6 +590,51 @@ def test_pages_a_dream_did_not_finish_stay_in_scope(maint: Maint, tmp_path: Path
     assert mark.read_text() > window
 
 
+def test_dream_lists_pages_too_large_to_read_and_moves_past_them(
+    maint: Maint, tmp_path: Path
+) -> None:
+    stack, mark = maint.stack, maint.stack.root / "data" / "maintenance" / "dream-since"
+    since = _now()
+    big = DREAM_TEXT.replace("Dream A", "Dream big") + "A long benchmark table row.\n" * 2200
+    _edit(maint, "wiki/dream-big.md", big)  # about 60 KB, over the 40 KB default
+    _edit(maint, "wiki/dream-small.md", DREAM_TEXT.replace("Dream A", "Dream small"))
+    maint.hook.posts.clear()
+
+    run = maintenance(stack, maint.hook, tmp_path, "--dream", "--since", since, mode="dreamlarge")
+    assert run.proc.returncode == 0, run.output
+    assert run.seen is not None and run.seen["scope"] == ["wiki/dream-small.md"]
+    assert run.seen["too_large"] == ["wiki/dream-big.md"]
+    assert "don't read them" in run.seen["prompt"]
+    assert "1 page(s) over 40 KB are listed as too large to read: wiki/dream-big.md" in run.output
+    assert "done: unresolved" in run.output and "not finished" not in run.output
+    assert maint.hook.posts == []
+    report = (stack.root / "vault" / "_system" / "dream-report.md").read_text()
+    assert "- unresolved: wiki/dream-big.md: too large to read" in report
+
+    # Both pages are behind the window now: the big one is not picked again every night.
+    assert mark.read_text().strip() > since
+    again = maintenance(stack, maint.hook, tmp_path, "--dream", mode="dreamlarge")
+    assert again.proc.returncode == 0, again.output
+    assert again.seen is None and "nothing changed since" in again.output
+
+
+def test_dream_with_only_pages_too_large_still_succeeds(maint: Maint, tmp_path: Path) -> None:
+    mark = maint.stack.root / "data" / "maintenance" / "dream-since"
+    since = _now()
+    page = DREAM_TEXT.replace("Dream A", "Dream only big") + "A benchmark table row.\n" * 60
+    _edit(maint, "wiki/dream-only-big.md", page)  # about 1.5 KB, over a 1 KB limit
+    maint.hook.posts.clear()
+
+    # The agent forgets the ## Unresolved line; the run still counts the page as unresolved.
+    run = maintenance(maint.stack, maint.hook, tmp_path, "--dream", "--since", since,
+                      mode="reportonly", MAINTENANCE_MAX_PAGE_KB="1")  # fmt: skip
+    assert run.proc.returncode == 0, run.output
+    assert run.seen is not None and run.seen["scope"] == []
+    assert run.seen["too_large"] == ["wiki/dream-only-big.md"]
+    assert "done: unresolved (1 finding(s)" in run.output
+    assert mark.read_text().strip() > since and maint.hook.posts == []
+
+
 def test_lint_sweeps_everything_weekly_and_only_changed_pages_between(
     maint: Maint, tmp_path: Path
 ) -> None:
